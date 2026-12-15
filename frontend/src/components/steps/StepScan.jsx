@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Upload, ArrowRight, X, Search, Check, Sparkles, Image as ImageIcon } from 'lucide-react';
+import { Camera, Upload, ArrowRight, X, Search } from 'lucide-react';
 import { HOUSEHOLD_INGREDIENTS, INGREDIENT_CATEGORIES } from '../../data/householdIngredients';
 import { DEMO_PHOTOS } from '../../data/demoPhotos';
+import { getIngredientImage } from '../../lib/ingredientImages';
 
 export default function StepScan({ userInventory, setUserInventory, onNext, onDemoLoad }) {
   const [loading, setLoading] = useState(false);
@@ -86,7 +87,7 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
     try {
       const { dataUrl, blob } = await readAndDownscale(file);
       setPreview(dataUrl);
-      await runNeuralVisionScan(blob, dataUrl);
+      await runNeuralVisionScan(blob, dataUrl, { replacePantry: true });
     } catch (err) {
       console.error('Image read error:', err);
       setScanStatus(err.message || 'Could not read that image.');
@@ -108,22 +109,31 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
     }
   };
 
-  // Demo cards are curated scenes rather than blind uploads: each photo ships
-  // with the pantry that is actually visible in the frame. That gives the
-  // walkthrough a coherent starting point and, crucially, a different menu for
-  // every demo image instead of the same fallback pantry three times.
-  const runDemoPhoto = (photo) => {
+  // Demo cards are curated photos plus a cooking context. The ingredients are
+  // read live from the photo by the vision API, same as a user upload.
+  const runDemoPhoto = async (photo) => {
     if (loading) return;
     if (fileInputRef.current) fileInputRef.current.value = '';
     onDemoLoad?.(photo);
     setPreview(photo.file);
-    setUserInventory(photo.inventory.map((item) => ({ ...item })));
-    setScanStatus(
-      `Loaded the ${photo.label} demo kitchen: ${photo.inventory.length} ingredients.`
-    );
+    setUserInventory([]);
+    setLoading(true);
+    setScanStatus('Reading ingredients from your photo...');
+    try {
+      const response = await fetch(photo.file);
+      if (!response.ok) throw new Error(`Could not load ${photo.file}`);
+      const blob = await response.blob();
+      const file = new File([blob], `${photo.id}.jpg`, { type: blob.type || 'image/jpeg' });
+      const { dataUrl, blob: scanBlob } = await readAndDownscale(file);
+      await runNeuralVisionScan(scanBlob, dataUrl, { replacePantry: true });
+    } catch (err) {
+      console.error('Demo scan error:', err);
+      setScanStatus(err.message || 'Could not scan that demo photo.');
+      setLoading(false);
+    }
   };
 
-  const runNeuralVisionScan = async (file, base64, { replacePantry = false } = {}) => {
+  const runNeuralVisionScan = async (file, base64, { replacePantry = true } = {}) => {
     setLoading(true);
     setScanStatus('Reading ingredients from your photo...');
 
@@ -164,21 +174,9 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
           const fresh = json.data.filter((d) => !existingNames.has(d.name.toLowerCase()));
           return [...fresh, ...prev];
         });
-        if (json.source === 'groq-vision') {
-          setScanStatus(
-            `Detected ${json.data.length} ingredient${json.data.length === 1 ? '' : 's'} from your photo.`
-          );
-        } else if (json.source === 'ingredient-model') {
-          // Name the model and its confidence. Saying which reader answered is
-          // the difference between a claim and a measurement.
-          const hit = json.data[0];
-          setScanStatus(`Recognised ${hit.name} (${hit.confidence}% confident).`);
-        } else if (json.message) {
-          // The server told us it fell back, so say so rather than implying a read.
-          setScanStatus(json.message);
-        } else {
-          setScanStatus(`Detected ${json.data.length} ingredient(s) via the offline classifier.`);
-        }
+        setScanStatus(
+          `Detected ${json.data.length} ingredient${json.data.length === 1 ? '' : 's'} from your photo.`
+        );
       } else {
         // The server distinguishes "read the photo, found no food" from "could not
         // read the photo", so prefer its wording when it sent one.
@@ -340,54 +338,33 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
           <span>{preview ? 'Change Photo' : 'Select Photo to Scan'}</span>
         </label>
 
-        {/* Multi-ingredient Demo Scenarios */}
+        {/* Sample kitchen photos */}
         {DEMO_PHOTOS.length > 0 && (
-          <div className="mt-6 pt-5 border-t border-neutral-100 text-left">
-            <div className="flex items-center justify-between mb-3 px-1">
-              <p className="text-xs font-mono text-neutral-600 inline-flex items-center gap-1.5 font-medium">
-                <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                Or explore a demo kitchen
-              </p>
-              <span className="text-[10px] font-mono text-neutral-400 hidden sm:inline">1-click pantry</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {DEMO_PHOTOS.map((photo) => {
+          <div className="mt-6 pt-5 border-t border-neutral-100">
+            <div className="grid grid-cols-3 gap-3">
+              {DEMO_PHOTOS.map((photo, idx) => {
                 const isActive = preview === photo.file;
                 return (
-                <button
-                  key={photo.id}
-                  type="button"
-                  onClick={() => runDemoPhoto(photo)}
-                  disabled={loading}
-                  className={`group relative text-left p-3 rounded-2xl border transition-all flex flex-col justify-between ${
-                    isActive
-                      ? 'border-neutral-900 ring-2 ring-neutral-900/20 bg-neutral-50'
-                      : 'border-neutral-200 hover:border-neutral-400 bg-white hover:shadow-md hover:-translate-y-0.5'
-                  } ${loading ? 'opacity-60 cursor-wait' : ''}`}
-                >
-                  <div className="relative w-full h-28 rounded-xl overflow-hidden mb-2.5 bg-neutral-100">
+                  <button
+                    key={photo.id}
+                    type="button"
+                    onClick={() => runDemoPhoto(photo)}
+                    disabled={loading}
+                    aria-label={`Use sample kitchen photo ${idx + 1}`}
+                    title="Use sample kitchen photo"
+                    className={`relative h-24 sm:h-28 overflow-hidden rounded-2xl border transition-all ${
+                      isActive
+                        ? 'border-neutral-900 ring-2 ring-neutral-900/20'
+                        : 'border-neutral-200 hover:border-neutral-400 hover:shadow-md hover:-translate-y-0.5'
+                    } ${loading ? 'opacity-60 cursor-wait' : ''}`}
+                  >
                     <img
                       src={photo.file}
-                      alt={photo.label}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      alt={`Sample kitchen photo ${idx + 1}`}
+                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
                     />
-                    <span className="absolute top-2 right-2 px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-[10px] font-mono font-medium text-white shadow-xs">
-                      {photo.inventory.length} items
-                    </span>
-                    <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/90 backdrop-blur-xs text-[9px] font-mono font-medium text-neutral-800 shadow-xs">
-                      {photo.category}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="font-semibold text-xs text-neutral-900 mb-0.5 group-hover:text-black">
-                      {photo.label}
-                    </div>
-                    <div className="text-[10px] font-mono text-neutral-500 line-clamp-1">
-                      {photo.description}
-                    </div>
-                  </div>
-                </button>
-              );
+                  </button>
+                );
               })}
             </div>
           </div>
@@ -431,9 +408,14 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
               return (
                 <span
                   key={idx}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-neutral-200 text-xs font-mono text-neutral-800 shadow-xs"
+                  className="inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-xl bg-white border border-neutral-200 text-xs font-mono text-neutral-800 shadow-xs"
                 >
-                  <Check className="w-3 h-3 text-emerald-600" />
+                  <img
+                    src={getIngredientImage(name)}
+                    alt=""
+                    loading="lazy"
+                    className="w-5 h-5 rounded-md object-cover bg-neutral-100 shrink-0"
+                  />
                   <span>{name}</span>
                   <button
                     onClick={() =>
@@ -506,14 +488,19 @@ export default function StepScan({ userInventory, setUserInventory, onNext, onDe
                 key={item.name}
                 type="button"
                 onClick={() => handleToggleStaple(item)}
-                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono transition-all border ${
+                className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-xl text-xs font-mono transition-all border ${
                   isAdded
                     ? 'bg-neutral-900 text-white border-neutral-900 shadow-xs'
                     : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400 hover:bg-neutral-50'
                 }`}
               >
-                {isAdded ? '✓ ' : '+ '}
-                {item.name}
+                <img
+                  src={getIngredientImage(item.name)}
+                  alt=""
+                  loading="lazy"
+                  className="w-5 h-5 rounded-md object-cover bg-neutral-100 shrink-0"
+                />
+                <span>{isAdded ? '✓ ' : '+ '}{item.name}</span>
               </button>
             );
           })}

@@ -1,128 +1,150 @@
-// Dish photos for recipe cards.
-//
-// Dish-shape keywords (pasta, soup, egg, salad...) come before raw-ingredient
-// keywords so a title like "Spinach & Mushroom Egg Bhurji" reads as an egg dish,
-// not a mushroom dish. `assignRecipeImages` then guarantees that no two cards in
-// the same recommendation grid share a photo, even when an AI model returns a
-// repeated or missing image URL.
+// Local dish photos for recipe cards.
+// The photo is picked by dish type first (the model is asked for a dishType),
+// then by dish keywords in the title and description. All images are stored in
+// /public/recipes, so cards load fast and never show a random or stock photo.
 
-const image = (id) =>
-  `https://images.unsplash.com/photo-${id}?w=800&auto=format&fit=crop&q=80`;
+const img = (type) => `/recipes/${type}.jpg`;
 
-export const RECIPE_IMAGE_MAP = [
-  {
-    keywords: ['egg', 'bhurji', 'omelette', 'scramble', 'frittata', 'shakshuka', 'poached'],
-    url: image('1525351484163-7529414344d8'),
-  },
-  {
-    keywords: ['pasta', 'spaghetti', 'penne', 'macaroni', 'carbonara', 'arrabbiata', 'alfredo', 'aglio', 'pasta e ceci'],
-    url: image('1473093295043-cdd812d0e601'),
-  },
-  {
-    keywords: ['noodles', 'noodle', 'ramen', 'chow mein', 'pad thai', 'stir fry', 'stir-fry'],
-    url: image('1569718212165-3a8278d5f624'),
-  },
-  {
-    keywords: ['soup', 'broth', 'shorba', 'chowder', 'rasam'],
-    url: image('1547592166-23ac45744acd'),
-  },
-  {
-    keywords: ['rice', 'biryani', 'pulao', 'fried rice', 'jeera rice', 'risotto'],
-    url: image('1563379091339-03b21ab4a4f8'),
-  },
-  {
-    keywords: ['salad', 'raita', 'greens', 'cucumber', 'lettuce', 'bowl'],
-    url: image('1512621776951-a57141f2eefd'),
-  },
-  {
-    keywords: ['sandwich', 'toast', 'burger', 'panini', 'wrap', 'taco', 'burrito'],
-    url: image('1528735602780-2552fd46c7af'),
-  },
-  {
-    keywords: ['chilla', 'dosa', 'crepe', 'pancake', 'uttapam'],
-    url: image('1601050690597-df0568f70950'),
-  },
-  {
-    keywords: ['paratha', 'naan', 'roti', 'flatbread', 'kulcha'],
-    url: image('1626777552726-4a6b54c97e46'),
-  },
-  {
-    keywords: ['chicken', 'poultry', 'tikka', 'tandoori', 'roast chicken'],
-    url: image('1599488615731-7e5c2823ff28'),
-  },
-  {
-    keywords: ['paneer', 'cottage cheese', 'makhani', 'shahi paneer', 'kadai paneer'],
-    url: image('1631452180519-c014fe946bc7'),
-  },
-  {
-    keywords: ['curry', 'gravy', 'masala', 'korma', 'kofta', 'jalfrezi', 'sukka'],
-    url: image('1589301760014-d929f3979dbc'),
-  },
-  {
-    keywords: ['dal', 'khichdi', 'lentil', 'toor', 'moong', 'tadka', 'sambar'],
-    url: image('1546833999-b9f581a1996d'),
-  },
-  {
-    keywords: ['chole', 'chickpea', 'rajma', 'bean', 'hummus', 'chana'],
-    url: image('1546833999-b9f581a1996d'),
-  },
-  {
-    keywords: ['potato', 'aloo', 'fries', 'roast potato'],
-    url: image('1518977676601-b53f82aba655'),
-  },
-  {
-    keywords: ['ratatouille', 'provencal', 'garden stew', 'braised veggie'],
-    url: image('1572441713132-c542fc4fe282'),
-  },
-  {
-    keywords: ['mediterranean', 'summer veggie', 'veggie medley', 'roasted vegetable', 'zucchini', 'broccoli', 'confit', 'stuffed pepper'],
-    url: image('1540420773420-3366772f4999'),
-  },
-  {
-    keywords: ['mushroom', 'saute', 'skillet saute', 'cremini', 'button mushroom'],
-    url: image('1546069901-ba9599a7e63c'),
-  },
-  {
-    keywords: ['green bean', 'herb potato', 'skillet potato', 'crispy skillet'],
-    url: image('1518977676601-b53f82aba655'),
-  },
+// Canonical dish type -> photo file. Used when the recipe carries a dishType.
+const DISH_TYPE_IMAGE = {
+  sabzi: img('sabzi'),
+  bhindi: img('bhindi'),
+  curry: img('curry'),
+  soup: img('soup'),
+  pasta: img('pasta'),
+  noodles: img('noodles'),
+  egg: img('egg'),
+  dal: img('dal'),
+  chickpea: img('chole'),
+  rajma: img('rajma'),
+  paneer: img('kadai-paneer'),
+  salad: img('salad'),
+  sandwich: img('sandwich'),
+  dosa: img('dosa'),
+  idli: img('idli'),
+  flatbread: img('flatbread'),
+  naan: img('naan'),
+  kebab: img('kebab'),
+  potato: img('aloo-masala'),
+  biryani: img('biryani'),
+  rice: img('rice'),
+  'fried-rice': img('fried-rice'),
+  poha: img('poha'),
+  porridge: img('porridge'),
+  chicken: img('chicken'),
+  dessert: img('halwa'),
+  'roasted-veg': img('roasted-veg'),
+  momos: img('momos'),
+  pizza: img('pizza'),
+  burger: img('burger'),
+  'pav-bhaji': img('pav-bhaji'),
+  dhokla: img('dhokla'),
+};
+
+// Specific title/description keywords, checked in order.
+const TITLE_RULES = [
+  [['kebab', 'tikka', 'seekh', 'tandoori', 'kathi roll', 'shami'], img('kebab')],
+  [['palak paneer', 'spinach paneer'], img('palak-paneer')],
+  [['shahi paneer', 'paneer makhani', 'paneer butter masala'], img('shahi-paneer')],
+  [['kadai paneer', 'karahi paneer', 'matar paneer', 'paneer'], img('kadai-paneer')],
+  [['paratha', 'roti', 'chapati', 'flatbread', 'bhatura'], img('flatbread')],
+  [['naan', 'kulcha'], img('naan')],
+  [['gulab jamun'], img('gulab-jamun')],
+  [['kheer', 'payasam', 'phirni'], img('kheer')],
+  [['halwa', 'barfi', 'laddoo', 'laddu', 'modak', 'kulfi', 'jalebi', 'ras malai', 'ghevar', 'sweet', 'dessert'], img('halwa')],
+  [['biryani'], img('biryani')],
+  [['pav bhaji'], img('pav-bhaji')],
+  [['dhokla'], img('dhokla')],
+  [['idli'], img('idli')],
+  [['dosa', 'uttapam', 'chilla', 'cheela', 'crepe'], img('dosa')],
+  [['poha'], img('poha')],
+  [['porridge', 'oats', 'oatmeal', 'upma'], img('porridge')],
+  [['fried rice', 'risotto'], img('fried-rice')],
+  [['rajma', 'kidney bean'], img('rajma')],
+  [['chole', 'chana masala', 'chickpea', 'hummus', 'chana'], img('chole')],
+  [['bhindi', 'okra', 'lady finger'], img('bhindi')],
+  [['gobi', 'cauliflower'], img('sabzi')],
+  [['dum aloo', 'kashmiri aloo'], img('dum-aloo')],
+  [['aloo', 'potato', 'fries'], img('aloo-masala')],
+  [['dal', 'daal', 'tadka', 'sambar', 'lentil', 'khichdi'], img('dal')],
+  [['chicken', 'murgh', 'tandoori chicken'], img('chicken')],
+  [['paneer'], img('kadai-paneer')],
+  [['egg', 'bhurji', 'omelette', 'scramble', 'frittata', 'shakshuka', 'poached'], img('egg')],
+  [['soup', 'shorba', 'broth', 'rasam', 'chowder'], img('soup')],
+  [['pasta', 'spaghetti', 'penne', 'macaroni', 'carbonara', 'arrabbiata', 'alfredo', 'aglio'], img('pasta')],
+  [['noodle', 'ramen', 'chow mein', 'pad thai', 'hakka', 'stir fry', 'stir-fry'], img('noodles')],
+  [['salad', 'raita', 'slaw', 'kosambari'], img('salad')],
+  [['sandwich', 'toast', 'wrap', 'taco', 'burrito', 'panini', 'roll'], img('sandwich')],
+  [['pizza'], img('pizza')],
+  [['burger'], img('burger')],
+  [['momos', 'momo', 'dumpling'], img('momos')],
+  [['ratatouille', 'roasted veg', 'roasted vegetable', 'grilled veg', 'confit', 'stuffed pepper', 'mediterranean', 'garden stew'], img('roasted-veg')],
+  [['sabzi', 'bhaji', 'poriyal', 'thoran', 'sukka', 'stir-fried'], img('sabzi')],
+  [['curry', 'masala', 'gravy', 'korma', 'kofta', 'jalfrezi', 'makhani', 'stew'], img('curry')],
+  [['rice', 'pulao', 'jeera'], img('rice')],
 ];
 
-export const FALLBACK_IMAGE_POOL = [
-  ...new Set([
-    ...RECIPE_IMAGE_MAP.map((item) => item.url),
-    image('1540420773420-3366772f4999'),
-  ]),
+const FALLBACK = img('sabzi');
+
+const FALLBACK_IMAGE_POOL = [
+  ...new Set([...Object.values(DISH_TYPE_IMAGE), ...TITLE_RULES.map(([, url]) => url), FALLBACK]),
 ];
 
-export function getAccurateRecipeImage(title = '', description = '') {
+/**
+ * Pick the most accurate dish photo for a recipe.
+ * Accepts a dishType chosen by the model, or falls back to title keywords.
+ */
+export function getAccurateRecipeImage(title = '', description = '', dishType = '') {
+  const type = String(dishType || '').toLowerCase().trim();
+  if (type && DISH_TYPE_IMAGE[type]) {
+    // Refine broad types using the title (for example paneer -> palak paneer).
+    const titleText = `${title}`.toLowerCase();
+    if (type === 'paneer') {
+      if (titleText.includes('kebab') || titleText.includes('tikka')) return img('kebab');
+      for (const [keywords, url] of TITLE_RULES.slice(1, 4)) {
+        if (keywords.some((keyword) => titleText.includes(keyword))) return url;
+      }
+    }
+    if (type === 'dessert') {
+      for (const [keywords, url] of TITLE_RULES) {
+        if (!url.includes('kheer') && !url.includes('gulab') && !url.includes('halwa')) continue;
+        if (keywords.some((keyword) => titleText.includes(keyword))) return url;
+      }
+    }
+    return DISH_TYPE_IMAGE[type];
+  }
+
   const text = `${title} ${description}`.toLowerCase();
-  for (const item of RECIPE_IMAGE_MAP) {
-    if (item.keywords.some((keyword) => text.includes(keyword))) {
-      return item.url;
+  for (const [keywords, url] of TITLE_RULES) {
+    if (keywords.some((keyword) => text.includes(keyword))) {
+      return url;
     }
   }
-  return FALLBACK_IMAGE_POOL[0];
+  return FALLBACK;
 }
 
 /**
- * Return one image per recipe, preferring the recipe's own photo and never
- * repeating a photo inside the same grid.
+ * Return one photo per recipe in a grid, never repeating a photo.
  */
 export function assignRecipeImages(recipes = []) {
   const used = new Set();
 
   return recipes.map((recipe) => {
+    const ownImage =
+      typeof recipe?.image === 'string' &&
+      (recipe.image.startsWith('/recipes/') || recipe.image.startsWith('/api/recipe-images/'))
+        ? recipe.image
+        : null;
     const preferred = [
-      recipe?.image,
-      getAccurateRecipeImage(recipe?.title, recipe?.description),
-    ].filter((url) => typeof url === 'string' && /^https?:\/\//.test(url));
+      ownImage,
+      getAccurateRecipeImage(recipe?.title, recipe?.description, recipe?.dishType),
+    ].filter(Boolean);
 
     const pick =
       preferred.find((url) => !used.has(url)) ||
       FALLBACK_IMAGE_POOL.find((url) => !used.has(url)) ||
       preferred[0] ||
-      FALLBACK_IMAGE_POOL[0];
+      FALLBACK;
 
     used.add(pick);
     return pick;

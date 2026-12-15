@@ -1,9 +1,0 @@
-# Directories not needed in Vercel production deployment
-training/
-backend/
-.venv*/
-__pycache__/
-*.pyc
-*.tar.gz
-*.zip
-.DS_Store

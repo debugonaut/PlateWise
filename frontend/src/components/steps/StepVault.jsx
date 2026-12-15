@@ -2,168 +2,68 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, Star, X, ArrowRight, Layers, CheckCircle2 } from 'lucide-react';
 import { getAccurateRecipeImage } from '../../lib/recipeImages';
-
-const SEEDED_VAULT_RECIPES = [
-  {
-    id: 'vault-1',
-    title: 'Paneer Makhani & Jeera Rice',
-    culture: 'Indian Comfort',
-    cookedAt: 'Yesterday, 8:30 PM',
-    prepTime: '25m',
-    difficulty: 'Medium',
-    rating: 5,
-    image: 'https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=800&auto=format&fit=crop&q=80',
-    description: 'Slow-simmered tomato cashew gravy with soft cottage cheese cubes over fragrant tempered cumin rice.',
-    ingredients: [
-      { name: 'Paneer', amount: '200g' },
-      { name: 'Tomatoes', amount: '4 ripe' },
-      { name: 'Heavy Cream', amount: '3 tbsp' },
-      { name: 'Butter', amount: '2 tbsp' },
-      { name: 'Basmati Rice', amount: '1 cup' },
-      { name: 'Kasuri Methi', amount: '1 tsp' }
-    ],
-    steps: [
-      'Rinse basmati rice and steam with 1 tsp cumin seeds and ghee.',
-      'Saute onions, tomatoes, and cashews, then blend into a velvet puree.',
-      'Simmer gravy with garam masala, fold in paneer cubes and cream.',
-      'Garnish with crushed kasuri methi and serve hot.'
-    ]
-  },
-  {
-    id: 'vault-2',
-    title: 'Comforting Tadka Dal Khichdi',
-    culture: 'Indian Comfort',
-    cookedAt: '3 days ago, 1:15 PM',
-    prepTime: '20m',
-    difficulty: 'Easy',
-    rating: 5,
-    image: 'https://images.unsplash.com/photo-1546833999-b9f581a1996d?w=800&auto=format&fit=crop&q=80',
-    description: 'The quintessential one-pot comfort meal infused with golden ghee, roasted cumin, garlic, and hing.',
-    ingredients: [
-      { name: 'Rice', amount: '1/2 cup' },
-      { name: 'Yellow Toor Dal', amount: '1/2 cup' },
-      { name: 'Ghee', amount: '2 tbsp' },
-      { name: 'Garlic', amount: '5 cloves' },
-      { name: 'Cumin Seeds', amount: '1 tsp' }
-    ],
-    steps: [
-      'Pressure cook lentils and rice with turmeric and salt until creamy.',
-      'Heat ghee in tadka pan; sizzle garlic, cumin, and whole dry red chilies.',
-      'Pour sizzling tadka over khichdi, trap aroma for 2 minutes and serve.'
-    ]
-  },
-  {
-    id: 'vault-3',
-    title: 'Roasted Garlic & Tomato Rustic Pasta',
-    culture: 'Continental',
-    cookedAt: 'Last Sunday, 9:00 PM',
-    prepTime: '20m',
-    difficulty: 'Easy',
-    rating: 4,
-    image: 'https://images.unsplash.com/photo-1473093295043-cdd812d0e601?w=800&auto=format&fit=crop&q=80',
-    description: 'Al dente penne tossed in blistered cherry tomatoes, olive oil, roasted garlic chips, and fresh basil.',
-    ingredients: [
-      { name: 'Penne Pasta', amount: '200g' },
-      { name: 'Tomatoes', amount: '4 ripe' },
-      { name: 'Garlic', amount: '6 cloves' },
-      { name: 'Olive Oil', amount: '3 tbsp' },
-      { name: 'Parmesan Cheese', amount: '3 tbsp' }
-    ],
-    steps: [
-      'Boil pasta in salted water until al dente; reserve 1/2 cup pasta water.',
-      'Toast garlic in olive oil, add crushed tomatoes and simmer until sweet.',
-      'Emulsify sauce with pasta water and toss in al dente penne.'
-    ]
-  },
-  {
-    id: 'vault-4',
-    title: 'Crispy Moong Dal Chilla & Mint Chutney',
-    culture: 'Indian Comfort',
-    cookedAt: 'Aug 18, 9:30 AM',
-    prepTime: '15m',
-    difficulty: 'Easy',
-    rating: 5,
-    image: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=800&auto=format&fit=crop&q=80',
-    description: 'High-protein savory crepes made from soaked yellow moong lentils stuffed with grated paneer and herbs.',
-    ingredients: [
-      { name: 'Moong Dal', amount: '1 cup soaked' },
-      { name: 'Green Chilies', amount: '2 units' },
-      { name: 'Paneer', amount: '80g grated' },
-      { name: 'Mint & Coriander', amount: '1 cup' }
-    ],
-    steps: [
-      'Blend soaked moong dal into smooth pourable batter.',
-      'Spread on hot griddle, drizzle oil until crisp and golden.',
-      'Top with paneer and herbs, fold and serve with spicy mint dip.'
-    ]
-  }
-];
+import { getIngredientImage } from '../../lib/ingredientImages';
+import { authFetch } from '../../lib/session';
 
 export default function StepVault({ onCookAgain }) {
   const [activeCard, setActiveCard] = useState(null);
-  const [recipes, setRecipes] = useState(SEEDED_VAULT_RECIPES);
+  const [recipes, setRecipes] = useState([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Read local cache first for instant display
-    let localItems = [];
-    try {
-      localItems = JSON.parse(localStorage.getItem('platewise_vault') || '[]');
-    } catch {}
+    let cancelled = false;
 
     const formatEntry = (item) => {
       const description = item.description || 'Custom recipe saved from your active cooking session.';
       return {
-        id: item.id || `vault-${Date.now()}-${Math.random()}`,
+        id: item.id || item._id || `vault-${Date.now()}-${Math.random()}`,
         title: item.title,
         culture: item.culture || 'Saved Dish',
-        cookedAt: new Date(item.cookedAt).toLocaleDateString(undefined, {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        cookedAt: item.cookedAt
+          ? new Date(item.cookedAt).toLocaleDateString(undefined, {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
+          : 'Recently',
         prepTime: item.prepTime || '20m',
         difficulty: item.difficulty || 'Easy',
         rating: item.rating || 5,
-        image: item.image || getAccurateRecipeImage(item.title, description),
+        image:
+          item.image ||
+          getAccurateRecipeImage(item.title, description, item.dishType),
         description,
+        imageCredit: item.imageCredit || null,
         ingredients:
           Array.isArray(item.ingredients) && item.ingredients.length > 0
             ? item.ingredients
-            : [{ name: 'Core Ingredients', amount: 'In Stock' }],
+            : [],
         steps:
           Array.isArray(item.steps) && item.steps.length > 0
             ? item.steps
-            : ['Followed step-by-step guidance.'],
+            : [],
       };
     };
 
-    fetch('/api/vault')
+    authFetch('/api/vault')
       .then((res) => res.json())
       .then((json) => {
-        const remoteItems = json.success && Array.isArray(json.data) ? json.data : [];
-        // Local entries carry the full recipe; remote storage is in-memory on
-        // serverless. Put local first so deduplication keeps the rich copy.
-        const combined = [...localItems, ...remoteItems];
-        // Deduplicate by title + cookedAt
-        const seen = new Set();
-        const unique = [];
-        for (const item of combined) {
-          const key = `${item.title}-${item.cookedAt}`;
-          if (!seen.has(key)) {
-            seen.add(key);
-            unique.push(formatEntry(item));
-          }
-        }
-        if (unique.length > 0) {
-          setRecipes([...unique, ...SEEDED_VAULT_RECIPES]);
-        }
+        if (cancelled) return;
+        const items = json.success && Array.isArray(json.data) ? json.data : [];
+        setRecipes(items.map(formatEntry));
       })
-      .catch(() => {
-        if (localItems.length > 0) {
-          setRecipes([...localItems.map(formatEntry), ...SEEDED_VAULT_RECIPES]);
-        }
+      .catch((err) => {
+        console.error('Failed to load saved recipes:', err);
+        if (!cancelled) setRecipes([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
       });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -173,6 +73,27 @@ export default function StepVault({ onCookAgain }) {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  if (loading) {
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 animate-pulse">
+        {[1, 2].map((n) => (
+          <div key={n} className="h-72 rounded-3xl bg-neutral-100 border border-neutral-200" />
+        ))}
+      </div>
+    );
+  }
+
+  if (recipes.length === 0) {
+    return (
+      <div className="p-12 text-center space-y-2 border border-dashed border-neutral-200 rounded-3xl">
+        <p className="text-sm font-mono text-neutral-500">No saved recipes yet.</p>
+        <p className="text-xs font-mono text-neutral-400">
+          Cook a recipe and save it to see it here.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -198,6 +119,17 @@ export default function StepVault({ onCookAgain }) {
                 <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-white/90 backdrop-blur-md text-[10px] font-mono text-neutral-900 tracking-wider font-semibold">
                   {card.cookedAt}
                 </span>
+                {card.imageCredit && (
+                  <a
+                    href={card.imageCredit.sourceUrl || '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute bottom-2 right-2 max-w-[80%] truncate rounded-full bg-black/55 px-2 py-0.5 text-[9px] font-mono text-white/90 backdrop-blur-md hover:bg-black/75"
+                  >
+                    Photo: {card.imageCredit.author} · {card.imageCredit.license}
+                  </a>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -259,6 +191,17 @@ export default function StepVault({ onCookAgain }) {
                 <span className="absolute bottom-3 left-3 px-3 py-1 rounded-full bg-black/70 backdrop-blur-md text-xs font-mono text-white">
                   Cooked: {activeCard.cookedAt}
                 </span>
+                {activeCard.imageCredit && (
+                  <a
+                    href={activeCard.imageCredit.sourceUrl || '#'}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="absolute bottom-3 right-3 max-w-[70%] truncate rounded-full bg-black/60 px-2.5 py-1 text-[10px] font-mono text-white/90 backdrop-blur-md hover:bg-black/80"
+                  >
+                    Photo: {activeCard.imageCredit.author} · {activeCard.imageCredit.license}
+                  </a>
+                )}
               </div>
 
               <div className="space-y-2">
@@ -278,37 +221,46 @@ export default function StepVault({ onCookAgain }) {
                 </p>
               </div>
 
-              <div className="space-y-3 pt-2 border-t border-neutral-100">
-                <h4 className="text-xs font-mono uppercase text-neutral-900 font-semibold tracking-wider flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Recipe Ingredients Used</span>
-                </h4>
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  {activeCard.ingredients?.map((ing, i) => (
-                    <div key={i} className="flex items-center gap-2 p-2.5 rounded-xl bg-neutral-50 border border-neutral-100">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      <span className="font-medium text-neutral-800">{ing.name}</span>
-                      <span className="text-neutral-400 font-mono ml-auto">({ing.amount})</span>
-                    </div>
-                  ))}
+              {activeCard.ingredients?.length > 0 && (
+                <div className="space-y-3 pt-2 border-t border-neutral-100">
+                  <h4 className="text-xs font-mono uppercase text-neutral-900 font-semibold tracking-wider flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Recipe Ingredients Used</span>
+                  </h4>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {activeCard.ingredients.map((ing, i) => (
+                      <div key={i} className="flex items-center gap-2 p-2 rounded-xl bg-neutral-50 border border-neutral-100">
+                        <img
+                          src={getIngredientImage(ing.name)}
+                          alt=""
+                          loading="lazy"
+                          className="w-7 h-7 rounded-lg object-cover bg-neutral-100 border border-neutral-200/70 shrink-0"
+                        />
+                        <span className="font-medium text-neutral-800">{ing.name}</span>
+                        <span className="text-neutral-400 font-mono ml-auto">({ing.amount})</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="space-y-3 pt-2 border-t border-neutral-100">
-                <h4 className="text-xs font-mono uppercase text-neutral-900 font-semibold tracking-wider">
-                  Preparation Method
-                </h4>
-                <div className="space-y-2">
-                  {activeCard.steps?.map((step, i) => (
-                    <div key={i} className="flex items-start gap-3 text-xs text-neutral-700 p-2.5 rounded-xl bg-neutral-50/50">
-                      <span className="w-5 h-5 rounded-full bg-neutral-900 text-white font-mono text-[10px] flex items-center justify-center shrink-0">
-                        {i + 1}
-                      </span>
-                      <p className="leading-relaxed">{step}</p>
-                    </div>
-                  ))}
+              {activeCard.steps?.length > 0 && (
+                <div className="space-y-3 pt-2 border-t border-neutral-100">
+                  <h4 className="text-xs font-mono uppercase text-neutral-900 font-semibold tracking-wider">
+                    Preparation Method
+                  </h4>
+                  <div className="space-y-2">
+                    {activeCard.steps.map((step, i) => (
+                      <div key={i} className="flex items-start gap-3 text-xs text-neutral-700 p-2.5 rounded-xl bg-neutral-50/50">
+                        <span className="w-5 h-5 rounded-full bg-neutral-900 text-white font-mono text-[10px] flex items-center justify-center shrink-0">
+                          {i + 1}
+                        </span>
+                        <p className="leading-relaxed">{step}</p>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="pt-4 border-t border-neutral-100">
                 <button

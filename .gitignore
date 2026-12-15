@@ -10,3 +10,6 @@ frontend/dist/
 .vercel/
 *.log
 .DS_Store
+
+# Cached recipe photos fetched from the web
+backend/cache/

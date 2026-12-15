@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Clock, ChevronRight, RefreshCw, Layers, Sparkles } from 'lucide-react';
+import { Clock, ChevronRight, RefreshCw, Layers } from 'lucide-react';
 import { motion } from 'framer-motion';
 import SpotlightCard from '../reactbits/SpotlightCard';
 import { assignRecipeImages } from '../../lib/recipeImages';
@@ -8,13 +8,15 @@ const PANTRY_STAPLES = new Set(['salt', 'water']);
 const isPantryStaple = (name = '') =>
   PANTRY_STAPLES.has(String(name).toLowerCase().trim());
 
-export default function StepSuggest({ onSelectRecipe, userInventory = [], initialContext = null, demoLabel = '' }) {
+export default function StepSuggest({ onSelectRecipe, userInventory = [], initialContext = null }) {
   const [timeOfDay, setTimeOfDay] = useState(initialContext?.timeOfDay || 'Dinner');
   const [season, setSeason] = useState(initialContext?.season || 'Monsoon');
   const [culture, setCulture] = useState(initialContext?.culture || 'Indian Comfort');
   const [recipes, setRecipes] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const lastFetchedKey = useRef('');
+  const requestSeq = useRef(0);
 
   const inventoryString = userInventory
     .map((i) => (typeof i === 'string' ? i : i.name))
@@ -28,7 +30,10 @@ export default function StepSuggest({ onSelectRecipe, userInventory = [], initia
     }
 
     setLoading(true);
+    setError('');
     lastFetchedKey.current = currentKey;
+    const seq = requestSeq.current + 1;
+    requestSeq.current = seq;
 
     try {
       const res = await fetch(
@@ -36,14 +41,21 @@ export default function StepSuggest({ onSelectRecipe, userInventory = [], initia
           inventoryString
         )}`
       );
+      if (!res.ok) throw new Error(`The recipe service returned HTTP ${res.status}.`);
       const json = await res.json();
-      if (json.success && json.data) {
+      if (seq !== requestSeq.current) return;
+      if (json.success && Array.isArray(json.data)) {
         setRecipes(json.data);
+        if (json.data.length === 0) setError('No recipes found for this pantry. Try adding a few more ingredients.');
+      } else {
+        setError('Could not load recipes. Please try again.');
       }
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       console.error('Failed to fetch recommendations:', err);
+      setError('Could not reach the recipe service. Check that the backend is running and try again.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
@@ -77,13 +89,6 @@ export default function StepSuggest({ onSelectRecipe, userInventory = [], initia
 
   return (
     <div className="space-y-8">
-      {demoLabel && (
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-mono text-amber-800">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Demo kitchen · {demoLabel}</span>
-        </div>
-      )}
-
       {/* Magnetic Filter Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
@@ -180,6 +185,16 @@ export default function StepSuggest({ onSelectRecipe, userInventory = [], initia
             <div key={n} className="h-80 rounded-3xl bg-neutral-100 border border-neutral-200" />
           ))}
         </div>
+      ) : error ? (
+        <div className="p-10 text-center space-y-3 border border-rose-200 bg-rose-50/50 rounded-3xl">
+          <p className="text-sm font-mono text-rose-700">{error}</p>
+          <button
+            onClick={() => fetchRecommendations(true)}
+            className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-xs font-mono hover:bg-neutral-800"
+          >
+            Try Again
+          </button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {recipes.map((recipe, index) => {
@@ -214,6 +229,18 @@ export default function StepSuggest({ onSelectRecipe, userInventory = [], initia
                     >
                       {matchScore}% MATCH
                     </span>
+                    {recipe.imageCredit && (
+                      <a
+                        href={recipe.imageCredit.sourceUrl || '#'}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        title={`Photo by ${recipe.imageCredit.author} (${recipe.imageCredit.license})`}
+                        className="absolute bottom-2 right-2 max-w-[80%] truncate rounded-full bg-black/55 px-2 py-0.5 text-[9px] font-mono text-white/90 backdrop-blur-md hover:bg-black/75"
+                      >
+                        Photo: {recipe.imageCredit.author} · {recipe.imageCredit.license}
+                      </a>
+                    )}
                   </div>
 
                   {/* Title & Description */}

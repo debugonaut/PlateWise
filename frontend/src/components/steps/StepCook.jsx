@@ -5,8 +5,22 @@ import { getAccurateRecipeImage } from '../../lib/recipeImages';
 export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
   const [completedSteps, setCompletedSteps] = useState([]);
   const [isDone, setIsDone] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
-  if (!recipe) return null;
+  if (!recipe) {
+    return (
+      <div className="p-12 text-center space-y-4 border border-dashed border-neutral-200 rounded-3xl">
+        <p className="text-sm font-mono text-neutral-500">No recipe selected.</p>
+        <button
+          onClick={onBack}
+          className="px-4 py-2 rounded-xl bg-neutral-900 text-white text-xs font-mono"
+        >
+          Back to Suggestions
+        </button>
+      </div>
+    );
+  }
 
   const toggleStep = (index) => {
     setCompletedSteps((prev) =>
@@ -14,9 +28,22 @@ export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
     );
   };
 
-  const handleMarkCooked = () => {
-    setIsDone(true);
-    onCompleteRecipe(recipe);
+  const handleMarkCooked = async () => {
+    if (saving || isDone) return;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const saved = await onCompleteRecipe(recipe);
+      if (saved === false) {
+        setSaveError('Could not save the recipe. Check that the backend is running and try again.');
+      } else {
+        setIsDone(true);
+      }
+    } catch (err) {
+      setSaveError(err.message || 'Could not save the recipe.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // A search embed (listType=search) is unreliable and often renders blank.
@@ -24,7 +51,9 @@ export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
   const tutorialUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(
     `how to cook ${recipe.title} recipe`
   )}`;
-  const posterUrl = recipe.image || getAccurateRecipeImage(recipe.title, recipe.description);
+  const posterUrl =
+    recipe.image ||
+    getAccurateRecipeImage(recipe.title, recipe.description, recipe.dishType);
 
   return (
     <div className="space-y-6">
@@ -82,6 +111,21 @@ export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
               <ExternalLink className="w-3 h-3" />
             </a>
           </div>
+
+          {recipe.imageCredit && (
+            <p className="px-1 text-[10px] font-mono text-neutral-400 truncate">
+              Photo:{' '}
+              <a
+                href={recipe.imageCredit.sourceUrl || '#'}
+                target="_blank"
+                rel="noreferrer"
+                className="underline underline-offset-2 hover:text-neutral-700"
+              >
+                {recipe.imageCredit.author}
+              </a>{' '}
+              · {recipe.imageCredit.license}
+            </p>
+          )}
         </div>
 
         {/* Right (5 cols): Step Checklist & Finish Action */}
@@ -132,10 +176,11 @@ export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
             {!isDone ? (
               <button
                 onClick={handleMarkCooked}
-                className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-neutral-900 text-white font-mono text-xs hover:bg-neutral-800 transition-all shadow-xl shadow-black/10"
+                disabled={saving}
+                className="w-full flex items-center justify-center gap-2 py-3.5 px-6 rounded-2xl bg-neutral-900 text-white font-mono text-xs hover:bg-neutral-800 transition-all shadow-xl shadow-black/10 disabled:opacity-50"
               >
                 <CheckCircle className="w-4 h-4 text-emerald-400" />
-                <span>SAVE RECIPE TO HISTORY &rarr;</span>
+                <span>{saving ? 'SAVING...' : 'SAVE RECIPE TO HISTORY'}</span>
               </button>
             ) : (
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-center space-y-1">
@@ -147,6 +192,11 @@ export default function StepCook({ recipe, onBack, onCompleteRecipe }) {
           </div>
         </div>
       </div>
+      {saveError && !isDone && (
+        <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-mono text-center">
+          {saveError}
+        </div>
+      )}
     </div>
   );
 }

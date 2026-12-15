@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 5188,
-    host: true,
+    host: '127.0.0.1',
     // Proxy /api calls to the local Express backend during development
     proxy: {
       '/api': {

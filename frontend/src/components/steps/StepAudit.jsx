@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import {
-  CheckCircle2,
-  XCircle,
   Plus,
   ArrowRight,
   Sparkles,
   Lightbulb,
   ChevronLeft
 } from 'lucide-react';
+import { getIngredientImage } from '../../lib/ingredientImages';
 
 const PANTRY_STAPLES = new Set(['salt', 'water']);
 const isPantryStaple = (name = '') =>
@@ -24,28 +23,37 @@ export default function StepAudit({
   const [auditData, setAuditData] = useState(null);
   const [auditing, setAuditing] = useState(false);
 
-  const runAudit = async () => {
-    if (!recipe) return;
-    setAuditing(true);
-    try {
-      const res = await fetch('/api/audit-ingredients', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipe, userInventory }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setAuditData(data.data);
-      }
-    } catch (err) {
-      console.error('Audit failed:', err);
-    } finally {
-      setAuditing(false);
-    }
-  };
-
   useEffect(() => {
-    runAudit();
+    if (!recipe) return undefined;
+    let cancelled = false;
+    const controller = new AbortController();
+    setAuditing(true);
+
+    fetch('/api/audit-ingredients', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipe, userInventory }),
+      signal: controller.signal,
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.success && data.data) {
+          setAuditData(data.data);
+        }
+      })
+      .catch((err) => {
+        if (err.name === 'AbortError') return;
+        console.error('Audit failed:', err);
+      })
+      .finally(() => {
+        if (!cancelled) setAuditing(false);
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [recipe, userInventory]);
 
   const handleToggleIngredient = (ingredientName) => {
@@ -64,8 +72,14 @@ export default function StepAudit({
 
   const handleAddManual = (e) => {
     e.preventDefault();
-    if (!newIngredient.trim()) return;
-    setUserInventory((prev) => [...prev, { name: newIngredient.trim(), category: 'Pantry' }]);
+    const name = newIngredient.trim();
+    if (!name) return;
+    const exists = userInventory.some(
+      (i) => (typeof i === 'string' ? i : i.name).toLowerCase() === name.toLowerCase()
+    );
+    if (!exists) {
+      setUserInventory((prev) => [...prev, { name, category: 'Pantry' }]);
+    }
     setNewIngredient('');
   };
 
@@ -144,11 +158,12 @@ export default function StepAudit({
                   }`}
                 >
                   <div className="flex items-center gap-3">
-                    {isAvailable ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    ) : (
-                      <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                    )}
+                    <img
+                      src={getIngredientImage(item.name)}
+                      alt=""
+                      loading="lazy"
+                      className="w-9 h-9 rounded-xl object-cover bg-neutral-100 border border-neutral-200/80 shrink-0"
+                    />
                     <div>
                       <span className={`text-xs sm:text-sm font-medium ${isAvailable ? 'text-neutral-900' : 'text-neutral-800'}`}>
                         {item.name}
@@ -204,8 +219,16 @@ export default function StepAudit({
               <div className="space-y-2">
                 {auditData.substitutions.map((sub, idx) => (
                   <div key={idx} className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200/80 space-y-1">
-                    <div className="flex items-center justify-between text-xs font-semibold text-amber-900">
-                      <span>Missing: {sub.missing}</span>
+                    <div className="flex items-center justify-between gap-3 text-xs font-semibold text-amber-900">
+                      <span className="inline-flex items-center gap-2">
+                        <img
+                          src={getIngredientImage(sub.missing)}
+                          alt=""
+                          loading="lazy"
+                          className="w-6 h-6 rounded-lg object-cover bg-white/70 border border-amber-200 shrink-0"
+                        />
+                        <span>Missing: {sub.missing}</span>
+                      </span>
                       <span className="text-[10px] font-mono text-amber-700">SUBSTITUTE</span>
                     </div>
                     <p className="text-xs font-mono text-amber-800">&rarr; {sub.substitute}</p>

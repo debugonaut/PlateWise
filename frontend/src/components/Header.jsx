@@ -1,8 +1,9 @@
 import React from 'react';
+import { LogOut } from 'lucide-react';
 
-export default function Header() {
+export default function Header({ user, onLogout }) {
   return (
-    <header className="flex items-center justify-between pb-6 pt-1 border-b border-neutral-200/80">
+    <header className="flex items-center justify-between gap-4 pb-6 pt-1 border-b border-neutral-200/80">
       {/* Brand Mark (Minimalist) */}
       <div className="flex items-center gap-3">
         <div className="w-8 h-8 rounded-xl bg-neutral-900 flex items-center justify-center text-white shadow-xs">
@@ -18,14 +19,22 @@ export default function Header() {
         </span>
       </div>
 
-      {/* Right Search / Filter Pill */}
-      <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-100/80 border border-neutral-200/80 text-xs font-mono text-neutral-500">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-3.5 h-3.5 text-neutral-400">
-          <circle cx="11" cy="11" r="8" />
-          <path d="m21 21-4.3-4.3" />
-        </svg>
-        <span className="text-neutral-400">Search recipes or ingredients...</span>
-      </div>
+      {user && (
+        <div className="flex items-center gap-2">
+          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-neutral-100 border border-neutral-200/80 text-xs font-mono text-neutral-600 max-w-[220px] truncate">
+            {user.name ? `${user.name} · ` : ''}
+            {user.email}
+          </span>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-neutral-200 bg-white text-xs font-mono text-neutral-600 hover:border-neutral-400 hover:text-neutral-900 transition-all"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Sign out</span>
+          </button>
+        </div>
+      )}
     </header>
   );
 }
